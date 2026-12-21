@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 樂譜生成器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0d13;--panel:#141821;--panel2:#1b202b;--line:#262d3b;--ink:#e7eaf2;--mute:#8b93a7;
+--sig:#5ef2c8;--amb:#ffb547;--bad:#ff5d73;--vio:#a274ff;--paper:#fbfaf6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans","Noto Sans TC",system-ui,sans-serif}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+header{max-width:1100px;margin:0 auto;padding:28px 18px 8px;display:flex;gap:14px;align-items:center}
+header h1{margin:0;font-size:24px;line-height:1.2}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:10px 18px 60px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card>h2{margin:0 0 14px;font-size:17px;display:flex;align-items:center;gap:10px}
+.step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sig);color:#062019;font:600 13px "IBM Plex Mono",monospace}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mute)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--sig);color:#062019;border-color:var(--sig);font-weight:600}
+button.rec{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+input[type=text],input[type=url],input[type=number],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible,.drop:focus-within{outline:2px solid var(--sig);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>input[type=url]{flex:1 1 280px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{border:0;border-radius:8px 8px 0 0;background:none;color:var(--mute);padding:8px 16px;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--sig)}
+.drop{display:grid;place-items:center;gap:4px;text-align:center;border:1.5px dashed var(--line);border-radius:12px;padding:34px 16px;cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--sig);background:color-mix(in srgb,var(--sig) 6%,transparent)}
+.drop strong{font-size:16px}.drop span{color:var(--mute);font-size:13px}
+.hint{color:var(--mute);font-size:13px;margin:10px 0 0}
+.hint b{color:var(--ink);font-weight:600}
+.yt{position:relative;aspect-ratio:16/9;max-width:640px;border-radius:10px;overflow:hidden;background:#000;margin:12px 0}
+.yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#capTime{color:var(--bad)}
+#loaded{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+#loaded .meta{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px}
+#loaded .meta b{font-size:15px}
+#wave{width:100%;height:96px;display:block;background:var(--bg);border-radius:8px;cursor:crosshair;touch-action:none}
+audio{width:100%;max-width:520px;height:36px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px 18px}
+.field{display:grid;gap:5px;font-size:13px;color:var(--mute)}
+.field>select,.field>input{color:var(--ink);font-size:14px}
+.field .inline{display:flex;gap:8px;align-items:center;color:var(--ink)}
+.field .inline input[type=number]{width:90px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:7px 8px;cursor:pointer;color:var(--ink);font-size:14px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--sig);color:#062019;font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--sig);outline-offset:-2px}
+input[type=range]{accent-color:var(--sig);width:100%}
+.go{margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.go button{padding:10px 22px;font-size:16px}
+#prog{flex:1 1 240px;display:none;gap:4px}
+#prog.on{display:grid}
+#prog .bar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
+#prog .bar i{display:block;height:100%;width:0;background:var(--sig);transition:width .2s}
+#prog span{font-size:13px;color:var(--mute)}
+.tool{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tool .sp{flex:1}
+.stats{display:flex;gap:6px 18px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-bottom:12px}
+.stats b{color:var(--ink);font-weight:600}
+#paper{background:var(--paper);color:#111;border-radius:10px;padding:10px 6px;overflow-x:auto}
+#score{min-height:120px}
+#score .hl path,#score path.hl,#score .hl{fill:#e0304e;stroke:#e0304e}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--mute);font-size:14px}
+textarea{width:100%;min-height:200px;margin-top:8px;font:13px/1.5 "IBM Plex Mono",monospace;color:var(--ink);resize:vertical}
+.note{border-left:3px solid var(--amb);padding:6px 12px;color:var(--mute);font-size:13px;margin:12px 0 0;background:color-mix(in srgb,var(--amb) 6%,transparent);border-radius:0 6px 6px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;transition:.25s;pointer-events:none;max-width:min(560px,90vw);z-index:9}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.bad{border-color:var(--bad)}
+[hidden]{display:none!important}
+@media (max-width:600px){header{padding-top:18px}.card{padding:14px}}
+@media print{
+  body{background:#fff}
+  header,#srcCard,#setCard,.tool,.stats,details,.note,#toast{display:none!important}
+  main{padding:0}.card{border:0;padding:0;background:#fff}.card>h2{display:none}
+  #paper{padding:0;border-radius:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#141821" stroke="#262d3b"/><g stroke="#8b93a7" stroke-width="1"><path d="M7 13h26M7 17h26M7 21h26M7 25h26M7 29h26"/></g><ellipse cx="17" cy="27" rx="4" ry="3" fill="#5ef2c8" transform="rotate(-20 17 27)"/><path d="M20.6 26V10l6 3" stroke="#5ef2c8" stroke-width="2" fill="none"/></svg>
+  <div><h1>AI 樂譜生成器</h1><p>上傳 WAV / MP3 或擷取 YouTube 音訊，AI 自動辨識音符並轉成五線譜</p></div>
+</header>
+
+<main>
+<section class="card" id="srcCard" aria-labelledby="h1">
+  <h2 id="h1"><span class="step">1</span>音訊來源</h2>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="file">上傳檔案</button>
+    <button role="tab" aria-selected="false" data-tab="yt">YouTube</button>
+    <button role="tab" aria-selected="false" data-tab="demo">範例</button>
+  </div>
+
+  <div class="pane" id="pane-file" role="tabpanel">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/wave,audio/mpeg,audio/mp3" hidden>
+      <strong>把 WAV 或 MP3 拖到這裡</strong>
+      <span>或點一下選擇檔案・檔案只在你的瀏覽器裡處理，不會上傳到伺服器</span>
+    </label>
+  </div>
+
+  <div class="pane" id="pane-yt" role="tabpanel" hidden>
+    <form id="ytForm" class="row">
+      <input id="ytUrl" type="url" placeholder="貼上 YouTube 連結，例如 https://www.youtube.com/watch?v=…" required aria-label="YouTube 連結">
+      <button type="submit">載入影片</button>
+    </form>
+    <div id="ytBox" hidden>
+      <div class="yt"><iframe id="ytFrame" title="YouTube 影片" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="row">
+        <button id="capStart" class="rec" type="button">● 開始擷取音訊</button>
+        <button id="capStop" type="button" disabled>■ 停止並使用這段</button>
+        <span id="capTime" class="mono" aria-live="polite"></span>
+      </div>
+    </div>
+    <p class="hint">瀏覽器沒辦法直接下載 YouTube 的音訊，所以這裡改用<b>擷取分頁音訊</b>：按「開始擷取」後，在跳出的視窗選<b>這個分頁</b>並勾選<b>「分享分頁音訊」</b>，影片會開始播放並同步錄音；錄到想要的段落再按停止。需要桌面版 Chrome 或 Edge。請只擷取你有權使用的內容。</p>
+  </div>
+
+  <div class="pane" id="pane-demo" role="tabpanel" hidden>
+    <div class="row">
+      <button type="button" data-demo="melody">旋律範例：小星星（鋼琴雙手）</button>
+      <button type="button" data-demo="drums">鼓組範例：搖滾節奏</button>
+    </div>
+    <p class="hint">用程式即時合成的音訊，不必準備檔案就能試完整個流程。</p>
+  </div>
+
+  <div id="loaded" hidden>
+    <div class="meta"><b id="srcName"></b><span class="mono" id="srcDur"></span><span class="hint" style="margin:0">在波形上拖曳可以只選一段來分析</span></div>
+    <canvas id="wave" aria-label="音訊波形，拖曳選取分析範圍"></canvas>
+    <div class="row" style="margin-top:10px">
+      <label class="field"><span>開始（秒）</span><input type="number" id="rs" min="0" step="0.1" style="width:110px"></label>
+      <label class="field"><span>結束（秒）</span><input type="number" id="re" min="0" step="0.1" style="width:110px"></label>
+      <audio id="preview" controls></audio>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="setCard" aria-labelledby="h2">
+  <h2 id="h2"><span class="step">2</span>設定</h2>
+  <div class="fields">
+    <div class="field"><span>辨識模式</span>
+      <div class="seg" role="radiogroup" aria-label="辨識模式">
+        <label><input type="radio" name="mode" value="melody" checked>旋律 / 和聲</label>
+        <label><input type="radio" name="mode" value="drums">鼓組</label>
+      </div>
+    </div>
+    <label class="field"><span>標題</span><input type="text" id="title" placeholder="未命名"></label>
+    <div class="field"><span>速度（BPM）</span>
+      <div class="inline"><input type="number" id="bpm" min="30" max="260" step="1" value="120" disabled aria-label="BPM"><label><input type="checkbox" id="bpmAuto" checked> 自動偵測</label></div>
+    </div>
+    <label class="field"><span>拍號</span>
+      <select id="meter"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select>
+    </label>
+    <label class="field"><span>最小音符單位</span>
+      <select id="quant"><option value="1">十六分音符</option><option value="2">八分音符（較乾淨）</option></select>
+    </label>
+    <label class="field melOnly"><span>調號</span>
+      <select id="key"><option value="auto">自動偵測</option></select>
+    </label>
+    <label class="field"><span>靈敏度 <b class="mono" id="sensV">5</b>（越高抓到越多音）</span>
+      <input type="range" id="sens" min="1" max="10" step="1" value="5">
+    </label>
+    <div class="field melOnly"><span>譜表</span>
+      <select id="staff"><option value="grand">自動（高音譜＋低音譜）</option><option value="lead">只保留主旋律（最高音）</option></select>
+    </div>
+  </div>
+  <div class="go">
+    <button id="go" class="primary" type="button" disabled>生成樂譜</button>
+    <div id="prog" aria-live="polite"><div class="bar"><i></i></div><span></span></div>
+  </div>
+  <p class="note" id="modeNote">旋律模式使用 Spotify 的 Basic Pitch 神經網路模型，在你的瀏覽器裡辨識音高。單一樂器（鋼琴、吉他、人聲、管樂）效果最好；完整混音的歌曲會比較亂，建議改選「只保留主旋律」。</p>
+</section>
+
+<section class="card" id="outCard" aria-labelledby="h3" hidden>
+  <h2 id="h3"><span class="step">3</span>樂譜</h2>
+  <div class="tool">
+    <button id="play" type="button">▶ 播放樂譜</button>
+    <button id="stop" type="button" disabled>■ 停止</button>
+    <span class="sp"></span>
+    <button id="dlMidi" type="button">下載 MIDI</button>
+    <button id="dlAbc" type="button">下載 ABC</button>
+    <button id="dlSvg" type="button">下載 SVG</button>
+    <button id="print" type="button">列印 / 存成 PDF</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="paper"><div id="score"></div></div>
+  <details>
+    <summary>ABC 記譜原始碼（可直接修改，樂譜會即時更新）</summary>
+    <textarea id="abc" spellcheck="false" aria-label="ABC 記譜原始碼"></textarea>
+  </details>
+  <p class="note">自動採譜是草稿：速度、拍點和音符時值都是推算的，請對照原曲檢查。MIDI 檔可以匯入 MuseScore、GarageBand 等軟體繼續編輯。</p>
+</section>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="vendor/abcjs-basic-min.js"></script>
+<script src="vendor/basic-pitch.bundle.js"></script>
+<script src="vendor/basic-pitch-model.js"></script>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let AC = null;
+const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
+const S = { buf: null, name: '', url: null, sel: [0, 0], raw: null, result: null, visual: null, peaks: null };
+
+/* ---------- UI helpers ---------- */
+let toastT;
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', bad ? 6000 : 3000);
+}
+function progress(text, p) {
+  const el = $('#prog');
+  if (text == null) { el.classList.remove('on'); return; }
+  el.classList.add('on'); $('span', el).textContent = text;
+  $('i', el).style.width = Math.round((p || 0) * 100) + '%';
+}
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); };
+function download(name, data, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const safeName = () => ($('#title').value.trim() || 'score').replace(/[\\/:*?"<>|]+/g, '_');
+
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  $$('.pane').forEach(p => p.hidden = p.id !== 'pane-' + b.dataset.tab);
+});
+
+/* ---------- loading audio ---------- */
+const drop = $('#drop');
+$('#file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]));
+
+async function loadFile(f) {
+  const okType = /\.(wav|wave|mp3)$/i.test(f.name) || /audio\/(wav|x-wav|wave|mpeg|mp3)/.test(f.type);
+  if (!okType) return toast('只支援 WAV 或 MP3 檔案', 1);
+  try {
+    progress('解碼音訊…', 0.1);
+    const buf = await ac().decodeAudioData(await f.arrayBuffer());
+    setLoaded(buf, f.name.replace(/\.[^.]+$/, ''), f);
+  } catch (e) { console.error(e); toast('無法解碼這個檔案，請確認它是有效的 WAV / MP3', 1); }
+  finally { progress(null); $('#file').value = ''; }
+}
+
+function setLoaded(buf, name, blob) {
+  stopPlay();
+  S.buf = buf; S.name = name; S.sel = [0, buf.duration]; S.raw = null; S.peaks = null;
+  if (S.url) URL.revokeObjectURL(S.url);
+  S.url = URL.createObjectURL(blob || wavBlob(buf));
+  $('#preview').src = S.url;
+  $('#title').value = name;
+  $('#srcName').textContent = name;
+  $('#srcDur').textContent = fmtT(buf.duration) + '・' + buf.sampleRate + ' Hz・' + (buf.numberOfChannels > 1 ? '立體聲' : '單聲道');
+  $('#loaded').hidden = false; $('#go').disabled = false;
+  $('#rs').max = $('#re').max = buf.duration.toFixed(1);
+  syncRange(); drawWave();
+  if (buf.duration > 360) toast('音訊超過 6 分鐘，分析可能要一段時間；建議在波形上選一段', 0);
+  $('#setCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ---------- waveform + range selection ---------- */
+const wave = $('#wave');
+function drawWave() {
+  if (!S.buf) return;
+  const dpr = devicePixelRatio || 1, w = wave.clientWidth, h = wave.clientHeight;
+  wave.width = w * dpr; wave.height = h * dpr;
+  const g = wave.getContext('2d'); g.scale(dpr, dpr);
+  if (!S.peaks || S.peaks.length !== w * 2) {
+    const d = S.buf.getChannelData(0), step = d.length / w, pk = new Float32Array(w * 2);
+    for (let x = 0; x < w; x++) {
+      let lo = 0, hi = 0;
+      const a = Math.floor(x * step), b = Math.min(d.length, Math.floor((x + 1) * step));
+      for (let i = a; i < b; i += 4) { const v = d[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      pk[x * 2] = lo; pk[x * 2 + 1] = hi;
+    }
+    S.peaks = pk;
+  }
+  const dur = S.buf.duration, x0 = S.sel[0] / dur * w, x1 = S.sel[1] / dur * w;
+  g.fillStyle = 'rgba(94,242,200,.10)'; g.fillRect(x0, 0, x1 - x0, h);
+  for (let x = 0; x < w; x++) {
+    const inSel = x >= x0 && x <= x1;
+    g.fillStyle = inSel ? '#5ef2c8' : '#3a4356';
+    const lo = S.peaks[x * 2], hi = S.peaks[x * 2 + 1];
+    g.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+  }
+  g.fillStyle = '#5ef2c8'; g.fillRect(x0, 0, 1.5, h); g.fillRect(x1 - 1.5, 0, 1.5, h);
+}
+function syncRange() { $('#rs').value = S.sel[0].toFixed(1); $('#re').value = S.sel[1].toFixed(1); }
+function setSel(a, b) {
+  const d = S.buf.duration;
+  a = Math.max(0, Math.min(d, a)); b = Math.max(0, Math.min(d, b));
+  if (b < a) [a, b] = [b, a];
+  S.sel = [a, b]; syncRange(); drawWave();
+}
+let dragA = null;
+wave.addEventListener('pointerdown', e => { if (!S.buf) return; wave.setPointerCapture(e.pointerId); dragA = e.offsetX / wave.clientWidth * S.buf.duration; });
+wave.addEventListener('pointermove', e => { if (dragA == null) return; setSel(dragA, e.offsetX / wave.clientWidth * S.buf.duration); });
+wave.addEventListener('pointerup', e => {
+  if (dragA == null) return;
+  const b = e.offsetX / wave.clientWidth * S.buf.duration;
+  if (Math.abs(b - dragA) < 0.2) setSel(0, S.buf.duration); else setSel(dragA, b);
+  dragA = null;
+});
+$('#rs').onchange = $('#re').onchange = () => setSel(+$('#rs').value || 0, +$('#re').value || S.buf.duration);
+addEventListener('resize', () => { S.peaks = null; drawWave(); });
+
+/* ---------- YouTube: embed + tab-audio capture ---------- */
+function ytId(u) {
+  u = u.trim();
+  if (/^[\w-]{11}$/.test(u)) return u;
+  try {
+    const url = new URL(u), h = url.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (h === 'youtu.be') id = url.pathname.split('/')[1];
+    else if (/(^|\.)youtube(-nocookie)?\.com$/.test(h)) {
+      id = url.searchParams.get('v');
+      if (!id) { const m = url.pathname.match(/\/(shorts|embed|live|v)\/([\w-]{11})/); if (m) id = m[2]; }
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+let ytVid = null;
+$('#ytForm').onsubmit = e => {
+  e.preventDefault();
+  const id = ytId($('#ytUrl').value);
+  if (!id) return toast('看不懂這個 YouTube 連結，請貼上影片網址', 1);
+  ytVid = id;
+  const origin = /^https?:/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '';
+  $('#ytFrame').src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1${origin}`;
+  $('#ytBox').hidden = false; $('#capTime').textContent = '';
+};
+function ytCmd(func) {
+  try { $('#ytFrame').contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'); } catch {}
+}
+const CAP = { rec: null, stream: null, t0: 0, timer: null, chunks: [] };
+const MAX_CAP = 600;
+$('#capStart').onclick = async () => {
+  if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder)
+    return toast('這個瀏覽器不支援擷取分頁音訊，請改用桌面版 Chrome 或 Edge，或先把音檔存下來再上傳', 1);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: true, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'include',
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false }
+    });
+  } catch (e) { return toast('已取消擷取', 0); }
+  const at = stream.getAudioTracks();
+  if (!at.length) { stream.getTracks().forEach(t => t.stop()); return toast('沒有收到聲音：請選「這個分頁」並勾選「分享分頁音訊」', 1); }
+  CAP.stream = stream; CAP.chunks = [];
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  CAP.rec = new MediaRecorder(new MediaStream(at), mime ? { mimeType: mime } : undefined);
+  CAP.rec.ondataavailable = e => e.data.size && CAP.chunks.push(e.data);
+  CAP.rec.onstop = finishCapture;
+  at[0].addEventListener('ended', () => CAP.rec?.state === 'recording' && stopCapture());
+  CAP.rec.start(1000); CAP.t0 = performance.now();
+  ytCmd('playVideo');
+  $('#capStart').disabled = true; $('#capStop').disabled = false;
+  CAP.timer = setInterval(() => {
+    const s = (performance.now() - CAP.t0) / 1000;
+    $('#capTime').textContent = '● 錄音中 ' + fmtT(s).replace(/\.\d$/, '');
+    if (s >= MAX_CAP) { toast('已達 10 分鐘上限，自動停止'); stopCapture(); }
+  }, 250);
+};
+function stopCapture() {
+  clearInterval(CAP.timer);
+  if (CAP.rec?.state === 'recording') CAP.rec.stop();
+  CAP.stream?.getTracks().forEach(t => t.stop());
+  ytCmd('pauseVideo');
+  $('#capStart').disabled = false; $('#capStop').disabled = true;
+}
+$('#capStop').onclick = stopCapture;
+async function finishCapture() {
+  const blob = new Blob(CAP.chunks, { type: CAP.rec.mimeType || 'audio/webm' });
+  CAP.rec = null;
+  $('#capTime').textContent = '';
+  if (blob.size < 2000) return toast('錄到的聲音太短，請讓影片播放後再停止', 1);
+  try {
+    progress('解碼錄音…', 0.2);
+    const buf = await ac().decodeAudioData(await blob.arrayBuffer());
+    setLoaded(buf, 'YouTube ' + ytVid, blob);
+    toast('已擷取 ' + fmtT(buf.duration));
+  } catch (e) { console.error(e); toast('錄音解碼失敗', 1); }
+  finally { progress(null); }
+}
+
+/* ---------- small synth (playback + demos) ---------- */
+const noiseCache = new WeakMap();
+function noise(c) {
+  if (!noiseCache.has(c)) {
+    const b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseCache.set(c, b);
+  }
+  return noiseCache.get(c);
+}
+function env(c, dest, t, peak, decay, attack = 0.004) {
+  const g = c.createGain(); g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0008, t + attack + decay);
+  g.connect(dest); return g;
+}
+function synthNote(c, dest, t, midi, dur, vel = 0.7) {
+  const f = 440 * 2 ** ((midi - 69) / 12), len = Math.max(0.25, dur) + 0.35;
+  const g = env(c, dest, t, 0.22 * vel, len);
+  [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12]].forEach(([m, type, a]) => {
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = type; o.frequency.value = f * m; og.gain.value = a;
+    o.connect(og).connect(g); o.start(t); o.stop(t + len + 0.05);
+  });
+}
+function synthDrum(c, dest, t, kind, vel = 0.9) {
+  if (kind === 'K') {
+    const o = c.createOscillator(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    o.connect(env(c, dest, t, 0.95 * vel, 0.32, 0.002)); o.start(t); o.stop(t + 0.4);
+  } else {
+    const n = c.createBufferSource(); n.buffer = noise(c);
+    const fl = c.createBiquadFilter();
+    if (kind === 'S') { fl.type = 'bandpass'; fl.frequency.value = 2200; fl.Q.value = 0.6; }
+    else { fl.type = 'highpass'; fl.frequency.value = 7500; }
+    n.connect(fl).connect(env(c, dest, t, (kind === 'S' ? 0.6 : 0.25) * vel, kind === 'S' ? 0.18 : 0.05, 0.001));
+    n.start(t, Math.random() * 0.5); n.stop(t + 0.3);
+    if (kind === 'S') {
+      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.08);
+      o.connect(env(c, dest, t, 0.35 * vel, 0.09, 0.001)); o.start(t); o.stop(t + 0.15);
+    }
+  }
+}
+
+/* ---------- demos ---------- */
+$$('[data-demo]').forEach(b => b.onclick = async () => {
+  const kind = b.dataset.demo, bpm = 100, beat = 60 / bpm, sr = 44100;
+  progress('合成範例音訊…', 0.3);
+  let ev = [], dur;
+  if (kind === 'melody') {
+    const mel = [60, 60, 67, 67, 69, 69, [67, 2], 65, 65, 64, 64, 62, 62, [60, 2], 67, 67, 65, 65, 64, 64, [62, 2]];
+    let t = 1;
+    mel.forEach(n => { const [p, l] = Array.isArray(n) ? n : [n, 1]; ev.push({ t: t * beat, p, d: l * beat * 0.92 }); t += l; });
+    [[48, 1, 4], [53, 5, 2], [48, 7, 2], [53, 9, 2], [48, 11, 2], [55, 13, 2], [48, 15, 2], [48, 17, 2], [53, 19, 2], [55, 21, 2]].forEach(([p, at, l]) => ev.push({ t: at * beat, p, d: l * beat * 0.95 }));
+    $('input[name=mode][value=melody]').checked = true;
+    dur = 24 * beat;
+  } else {
+    for (let bar = 0; bar < 4; bar++) for (let e = 0; e < 8; e++) {
+      const t = (1 + bar * 4 + e / 2) * beat;
+      ev.push({ t, k: 'H' });
+      if (e === 0 || e === 4 || (e === 5 && bar % 2)) ev.push({ t, k: 'K' });
+      if (e === 2 || e === 6) ev.push({ t, k: 'S' });
+    }
+    $('input[name=mode][value=drums]').checked = true;
+    dur = 18 * beat;
+  }
+  modeChanged();
+  const oc = new OfflineAudioContext(1, Math.ceil(dur * sr), sr);
+  ev.forEach(e => e.k ? synthDrum(oc, oc.destination, e.t, e.k) : synthNote(oc, oc.destination, e.t, e.p, e.d));
+  const buf = await oc.startRendering();
+  progress(null);
+  setLoaded(buf, kind === 'melody' ? '小星星（範例）' : '搖滾節奏（範例）');
+});
+
+/* ---------- DSP: resample, spectral flux, tempo ---------- */
+async function toMono(buf, a, b, sr) {
+  const len = Math.ceil((b - a) * sr), oc = new OfflineAudioContext(1, len, sr);
+  const s = oc.createBufferSource(); s.buffer = buf; s.connect(oc.destination); s.start(0, a, b - a);
+  return oc.startRendering();
+}
+const FFTN = 1024;
+const FFT = (() => {
+  const N = FFTN, rev = new Uint32Array(N), cos = new Float64Array(N / 2), sin = new Float64Array(N / 2);
+  for (let i = 0, j = 0; i < N; i++) { rev[i] = j; let bit = N >> 1; while (j & bit) { j ^= bit; bit >>= 1; } j |= bit; }
+  for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / N); sin[i] = -Math.sin(2 * Math.PI * i / N); }
+  return (re, im) => {
+    for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+        const a = i + j, b = a + half, tr = re[b] * cos[k] - im[b] * sin[k], ti = re[b] * sin[k] + im[b] * cos[k];
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  };
+})();
+async function spectralFlux(buf, onProg) {
+  const x = buf.getChannelData(0), sr = buf.sampleRate, N = FFTN, H = 256, half = N / 2;
+  const nF = Math.max(1, Math.floor((x.length - N) / H) + 1);
+  const win = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  const bandsHz = [[40, 160], [180, 1500], [5000, 10500], [1500, 5000]]; // kick, snare body, cymbals, snare wires
+  const kb = bandsHz.map(([a, b]) => [Math.max(1, Math.round(a * N / sr)), Math.min(half, Math.round(b * N / sr))]);
+  const envF = new Float32Array(nF), band = kb.map(() => new Float32Array(nF));
+  const re = new Float64Array(N), im = new Float64Array(N), prev = new Float32Array(half + 1), prevM = new Float32Array(half + 1);
+  for (let f = 0; f < nF; f++) {
+    const o = f * H;
+    for (let i = 0; i < N; i++) { re[i] = (x[o + i] || 0) * win[i]; im[i] = 0; }
+    FFT(re, im);
+    for (let k = 1; k <= half; k++) {
+      const mag = Math.hypot(re[k], im[k]), lm = Math.log1p(100 * mag);
+      const d = lm - prev[k], dm = mag - prevM[k]; prev[k] = lm; prevM[k] = mag;
+      if (f === 0) continue;
+      if (d > 0) envF[f] += d; // log flux: tempo / beat tracking
+      if (dm > 0) for (let b = 0; b < kb.length; b++) if (k >= kb[b][0] && k <= kb[b][1]) band[b][f] += dm; // linear flux: drum bands
+    }
+    if (onProg && f % 2000 === 0) { onProg(f / nF); await nextFrame(); }
+  }
+  band.forEach((arr, b) => { const n = kb[b][1] - kb[b][0] + 1; for (let i = 0; i < nF; i++) arr[i] /= n; });
+  return { fps: sr / H, t0: N / 2 / sr, env: envF, band };
+}
+function peakPick(sig, fps, t0, c, minGap = 0.05, rel = 0) {
+  const n = sig.length, P = new Float64Array(n + 1);
+  let m = 0, v = 0;
+  for (let i = 0; i < n; i++) { P[i + 1] = P[i] + sig[i]; m += sig[i]; }
+  m /= n; for (let i = 0; i < n; i++) v += (sig[i] - m) ** 2;
+  const sd = Math.sqrt(v / n) || 1e-9, W = Math.round(0.2 * fps), out = [];
+  let last = -1e9;
+  for (let i = 1; i < n - 1; i++) {
+    const lo = Math.max(0, i - W), hi = Math.min(n - 1, i + W), lm = (P[hi + 1] - P[lo]) / (hi - lo + 1);
+    if (sig[i] <= lm + c * sd) continue;
+    let isMax = true;
+    for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (sig[j] > sig[i]) { isMax = false; break; }
+    if (!isMax || (i - last) / fps < minGap) continue;
+    out.push({ t: i / fps + t0, s: (sig[i] - m) / sd, raw: sig[i] }); last = i;
+  }
+  if (!rel || !out.length) return out;
+  // drop weak peaks (e.g. cymbal leakage into the kick band) relative to the band's strong hits
+  const sorted = out.map(o => o.raw).sort((a, b) => a - b), ref = sorted[Math.floor(sorted.length * 0.9)];
+  return out.filter(o => o.raw >= rel * ref);
+}
+function estimateTempo(envF, fps) {
+  const n = envF.length, W = Math.round(fps * 0.5), e = new Float32Array(n);
+  let acc = 0; const P = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) P[i + 1] = P[i] + envF[i];
+  for (let i = 0; i < n; i++) { const lo = Math.max(0, i - W), hi = Math.min(n - 1, i + W); e[i] = Math.max(0, envF[i] - (P[hi + 1] - P[lo]) / (hi - lo + 1)); }
+  let best = -1, bpm = 120;
+  for (let b = 55; b <= 200; b += 0.5) {
+    const lag = fps * 60 / b; let s = 0, cnt = 0;
+    for (let i = 0; i + lag + 1 < n; i++) { const j = i + lag, j0 = j | 0, fr = j - j0; s += e[i] * (e[j0] * (1 - fr) + e[j0 + 1] * fr); cnt++; }
+    if (!cnt) continue;
+    s /= cnt;
+    const w = Math.exp(-0.5 * (Math.log2(b / 115) / 0.9) ** 2), sc = s * w;
+    if (sc > best) { best = sc; bpm = b; }
+    acc += s;
+  }
+  return Math.round(bpm);
+}
+function beatPhase(envF, fps, t0, beat) {
+  const lag = beat * fps, steps = Math.max(1, Math.round(lag));
+  let best = -1, ph = 0;
+  for (let p = 0; p < steps; p++) {
+    let s = 0;
+    for (let k = p; k < envF.length; k += lag) s += envF[Math.round(k)] || 0;
+    if (s > best) { best = s; ph = p; }
+  }
+  return ph / fps + t0;
+}
+
+/* ---------- AI model (Spotify Basic Pitch) ---------- */
+let modelP = null;
+function getModel() {
+  if (!modelP) {
+    const { tf } = BasicPitchLib, M = window.BASIC_PITCH_MODEL, j = M.json;
+    const bin = Uint8Array.from(atob(M.bin), ch => ch.charCodeAt(0)).buffer;
+    modelP = tf.loadGraphModel(tf.io.fromMemory({
+      modelTopology: j.modelTopology, weightSpecs: j.weightsManifest.flatMap(w => w.weights), weightData: bin,
+      format: j.format, generatedBy: j.generatedBy, convertedBy: j.convertedBy, signature: j.signature
+    }));
+  }
+  return modelP;
+}
+async function runBasicPitch(mono22, onProg) {
+  const bp = new BasicPitchLib.BasicPitch(getModel());
+  const frames = [], onsets = [], contours = [];
+  await bp.evaluateModel(mono22, (f, o, c) => { frames.push(...f); onsets.push(...o); contours.push(...c); }, onProg);
+  return { frames, onsets, contours };
+}
+function bpNotes(raw, sens) {
+  const L = BasicPitchLib, on = 0.7 - sens * 0.05, fr = 0.4 - sens * 0.025;
+  const ev = L.outputToNotesPoly(raw.frames, raw.onsets, on, fr, 8);
+  return L.noteFramesToTime(L.addPitchBendsToNoteEvents(raw.contours, ev))
+    .map(n => ({ t: n.startTimeSeconds, d: n.durationSeconds, p: n.pitchMidi, v: n.amplitude }))
+    .filter(n => n.p >= 21 && n.p <= 108).sort((a, b) => a.t - b.t || a.p - b.p);
+}
+function drumHits(spec, sens) {
+  const c = 1.6 - sens * 0.12, rel = 0.5 - sens * 0.04;
+  const [L, M, Hh, W] = spec.band.map(b => peakPick(b, spec.fps, spec.t0, c, 0.06, rel));
+  const near = (arr, t, tol = 0.035) => arr.find(x => Math.abs(x.t - t) <= tol);
+  const hits = L.map(x => ({ t: x.t, k: 'K', s: x.s }));
+  // snare = body (mid) + wires (1.5–5 kHz) together; a kick alone has no wires, a hi-hat alone has no body
+  const snares = [];
+  for (const m of M) { const w = near(W, m.t); if (w) snares.push({ t: Math.min(m.t, w.t), k: 'S', s: Math.max(m.s, w.s), w: w.raw, kick: !!near(L, m.t) }); }
+  // a kick's beater click also reaches the wire band: on kick hits, keep a snare only if its wires are as loud as a lone snare's
+  const loneS = snares.filter(x => !x.kick).map(x => x.w).sort((a, b) => a - b), medS = loneS[loneS.length >> 1];
+  for (let i = snares.length - 1; i >= 0; i--) if (snares[i].kick && medS && snares[i].w < 0.6 * medS) snares.splice(i, 1);
+  hits.push(...snares);
+  // hi-hat/cymbal: high-band onsets; where a snare also sounds, keep only if as strong as a typical lone hat
+  const lone = Hh.filter(h => !near(snares, h.t)).map(h => h.raw).sort((a, b) => a - b), med = lone[lone.length >> 1] || Infinity;
+  for (const h of Hh) if (!near(snares, h.t) || h.raw >= 0.8 * med) hits.push({ t: h.t, k: 'H', s: h.s });
+  return hits.sort((a, b) => a.t - b.t);
+}
+
+/* ---------- key detection & spelling ---------- */
+const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KEYS = { // name -> fifths
+  'C': 0, 'G': 1, 'D': 2, 'A': 3, 'E': 4, 'B': 5, 'F#': 6, 'F': -1, 'Bb': -2, 'Eb': -3, 'Ab': -4, 'Db': -5,
+  'Am': 0, 'Em': 1, 'Bm': 2, 'F#m': 3, 'C#m': 4, 'G#m': 5, 'D#m': 6, 'Dm': -1, 'Gm': -2, 'Cm': -3, 'Fm': -4, 'Bbm': -5
+};
+const zhKey = k => k.replace('b', '♭').replace('#', '♯').replace(/m$/, '') + (k.endsWith('m') ? ' 小調' : ' 大調');
+Object.keys(KEYS).forEach(k => $('#key').append(new Option(zhKey(k) + '（' + (KEYS[k] ? Math.abs(KEYS[k]) + (KEYS[k] > 0 ? '♯' : '♭') : '無升降') + '）', k)));
+function detectKey(notes) {
+  const h = new Array(12).fill(0);
+  notes.forEach(n => h[n.p % 12] += Math.min(n.d, 2) * (0.5 + n.v));
+  const corr = (prof, r) => { let mx = 0, my = 0; for (let i = 0; i < 12; i++) { mx += h[(i + r) % 12]; my += prof[i]; } mx /= 12; my /= 12; let sxy = 0, sx = 0, sy = 0; for (let i = 0; i < 12; i++) { const a = h[(i + r) % 12] - mx, b = prof[i] - my; sxy += a * b; sx += a * a; sy += b * b; } return sxy / Math.sqrt(sx * sy || 1); };
+  const majNames = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const minNames = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
+  let best = -2, key = 'C';
+  for (let r = 0; r < 12; r++) {
+    const a = corr(MAJ, r), b = corr(MIN, r);
+    if (a > best) { best = a; key = majNames[r]; }
+    if (b > best) { best = b; key = minNames[r]; }
+  }
+  return key === 'Ebm' ? 'D#m' : key;
+}
+const SHARP_SP = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
+const FLAT_SP = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
+function speller(fifths) {
+  const keyAcc = {}; 'CDEFGAB'.split('').forEach(l => keyAcc[l] = 0);
+  if (fifths > 0) 'FCGDAEB'.slice(0, fifths).split('').forEach(l => keyAcc[l] = 1);
+  if (fifths < 0) 'BEADGCF'.slice(0, -fifths).split('').forEach(l => keyAcc[l] = -1);
+  const sp = fifths < 0 ? FLAT_SP : SHARP_SP;
+  return () => { // fresh accidental state per bar
+    const state = {};
+    return midi => {
+      const [L, acc] = sp[midi % 12], oct = Math.floor(midi / 12) - 1, id = L + oct;
+      const cur = id in state ? state[id] : keyAcc[L];
+      let s = '';
+      if (acc !== cur) { s = acc === 1 ? '^' : acc === -1 ? '_' : '='; state[id] = acc; }
+      return s + (oct >= 5 ? L.toLowerCase() + "'".repeat(oct - 5) : L + ','.repeat(Math.max(0, 4 - oct)));
+    };
+  };
+}
+
+/* ---------- quantise & build score ---------- */
+function settings() {
+  return {
+    mode: $('input[name=mode]:checked').value, sens: +$('#sens').value, meter: +$('#meter').value, quant: +$('#quant').value,
+    bpmAuto: $('#bpmAuto').checked, bpm: +$('#bpm').value, key: $('#key').value, staff: $('#staff').value,
+    title: $('#title').value.trim() || '未命名'
+  };
+}
+const durOK = [16, 12, 8, 6, 4, 3, 2, 1];
+function splitDur(pos, len, beatU) {
+  const out = [];
+  while (len > 0) {
+    let lim = len;
+    const off = pos % beatU;
+    if (off && len > beatU - off) lim = beatU - off; // off-beat note: stop at the next beat
+    const d = durOK.find(v => v <= lim);
+    out.push(d); pos += d; len -= d;
+  }
+  return out;
+}
+// turn note list (units) into a gap-free event list: {s, d, pitches|null}
+function voiceEvents(notes, total, quant, maxChord = 5) {
+  const groups = new Map();
+  for (const n of notes) {
+    const g = groups.get(n.s) || { ps: new Map(), e: 0 };
+    if (!g.ps.has(n.p) || g.ps.get(n.p) < n.v) g.ps.set(n.p, n.v);
+    g.e = Math.max(g.e, n.e); groups.set(n.s, g);
+  }
+  const starts = [...groups.keys()].sort((a, b) => a - b), ev = [];
+  let cur = 0;
+  starts.forEach((s, i) => {
+    const g = groups.get(s);
+    if (s > cur) ev.push({ s: cur, d: s - cur, ps: null });
+    const next = i + 1 < starts.length ? starts[i + 1] : Infinity;
+    let e = Math.min(next - g.e < 4 ? next : g.e, next, total);
+    if (e <= s) e = Math.min(s + quant, total);
+    const ps = [...g.ps.entries()].sort((a, b) => b[1] - a[1]).slice(0, maxChord).map(x => x[0]).sort((a, b) => a - b);
+    ev.push({ s, d: e - s, ps }); cur = e;
+  });
+  if (cur < total) ev.push({ s: cur, d: total - cur, ps: null });
+  return ev.filter(e => e.d > 0);
+}
+function voiceBars(ev, nBars, barU, beatU, spellBar, drum) {
+  const bars = Array.from({ length: nBars }, () => []);
+  for (const e of ev) {
+    let pos = e.s, rem = e.d, first = true;
+    while (rem > 0) {
+      const b = Math.floor(pos / barU); if (b >= nBars) break;
+      const take = Math.min(rem, barU - (pos - b * barU));
+      const pieces = splitDur(pos - b * barU, take, beatU);
+      pieces.forEach((d, i) => {
+        const isLast = rem - d === 0;
+        const ps = e.ps && (!drum || first) ? e.ps : null;
+        bars[b].push({ pos: pos - b * barU, d, ps, tie: !!ps && !drum && !isLast });
+        pos += d; rem -= d; first = false;
+      });
+    }
+  }
+  return bars.map(tok => {
+    if (tok.length === 1 && !tok[0].ps) return 'z' + barU;
+    const sp = drum ? null : spellBar();
+    return tok.map(t => {
+      const len = t.d === 1 ? '' : String(t.d);
+      let s;
+      if (!t.ps) s = 'z' + len;
+      else if (drum) s = (t.ps.length > 1 ? '[' + t.ps.join('') + ']' : t.ps[0]) + len;
+      else { const names = t.ps.map(sp); s = (names.length > 1 ? '[' + names.join('') + ']' : names[0]) + len + (t.tie ? '-' : ''); }
+      return (t.pos % beatU === 0 && t.pos ? ' ' : '') + s;
+    }).join('');
+  });
+}
+
+function build() {
+  const r = S.raw; if (!r) return;
+  stopPlay();
+  const st = settings();
+  if (st.mode !== r.mode) { toast('辨識模式改了，請按「生成樂譜」重新分析'); return; }
+  const bpm = st.bpmAuto ? r.autoBpm : Math.max(30, Math.min(260, st.bpm || 120));
+  if (st.bpmAuto) $('#bpm').value = bpm;
+  const beat = 60 / bpm, unit = beat / 4, beatU = 4, barU = st.meter * 4, q = st.quant;
+
+  // source events in seconds
+  let src;
+  if (r.mode === 'melody') src = bpNotes(r.bp, st.sens);
+  else src = drumHits(r.spec, st.sens).map(h => ({ t: h.t, d: 0.05, k: h.k, v: Math.min(1, 0.4 + h.s / 8) }));
+  if (!src.length) { toast('沒有偵測到音符，試試提高靈敏度或換一段音訊', 1); return; }
+
+  // grid origin: beat phase, then pick the bar phase where strong events land on beat 1
+  let origin = beatPhase(r.spec.env, r.spec.fps, r.spec.t0, beat);
+  const weight = n => r.mode === 'drums' ? (n.k === 'K' ? 1 : n.k === 'S' ? -0.6 : 0) : n.v * Math.min(n.d / beat, 2) * (n.p < 60 ? 1.6 : 1);
+  let bestShift = 0, bestW = -Infinity, totW = 0;
+  src.forEach(n => totW += Math.abs(weight(n)));
+  const firstBeat = Math.round((src[0].t - origin) / beat);
+  for (let sh = 0; sh < st.meter; sh++) {
+    let w = ((firstBeat - sh) % st.meter + st.meter) % st.meter === 0 ? 0.1 * totW : 0;
+    for (const n of src) {
+      const bt = (n.t - origin) / beat, bi = Math.round(bt);
+      if (Math.abs(bt - bi) < 0.15 && ((bi - sh) % st.meter + st.meter) % st.meter === 0) w += weight(n);
+    }
+    if (w > bestW + 1e-9) { bestW = w; bestShift = sh; }
+  }
+  origin += bestShift * beat;
+  const firstU = Math.round((src[0].t - origin) / unit);
+  origin += Math.floor(firstU / barU) * st.meter * beat; // first bar holds the first note
+
+  const qz = t => Math.round((t - origin) / unit / q) * q;
+  let notes = src.map(n => { const s = Math.max(0, qz(n.t)); return { ...n, s, e: Math.max(s + q, qz(n.t + n.d)) }; });
+
+  let voices, total, nBars;
+  const ksel = st.key === 'auto' ? (r.mode === 'melody' ? detectKey(src) : 'C') : st.key;
+  const fifths = KEYS[ksel] ?? 0;
+  if (r.mode === 'melody') {
+    if (st.staff === 'lead') {
+      const top = new Map();
+      notes.forEach(n => { const o = top.get(n.s); if (!o || n.p > o.p) top.set(n.s, n); });
+      notes = [...top.values()].sort((a, b) => a.s - b.s);
+    }
+    const maxE = Math.max(...notes.map(n => n.e));
+    nBars = Math.max(1, Math.ceil(maxE / barU)); total = nBars * barU;
+    let hi = notes, lo = [];
+    if (st.staff !== 'lead') { hi = notes.filter(n => n.p >= 60); lo = notes.filter(n => n.p < 60); }
+    voices = [];
+    const spell = speller(fifths);
+    if (hi.length || !lo.length) voices.push({ id: 'RH', clef: 'treble', ev: voiceEvents(hi, total, q, st.staff === 'lead' ? 1 : 5), spell });
+    if (lo.length) voices.push({ id: 'LH', clef: 'bass', ev: voiceEvents(lo, total, q), spell });
+    voices.forEach(v => v.bars = voiceBars(v.ev, nBars, barU, beatU, v.spell, false));
+  } else {
+    const map = { K: 'F', S: 'c', H: 'g' };
+    const dn = notes.map(n => ({ s: n.s, e: n.s + q, p: map[n.k], v: n.v }));
+    const maxE = Math.max(...dn.map(n => n.e));
+    nBars = Math.max(1, Math.ceil(maxE / barU)); total = nBars * barU;
+    const ev = voiceEvents(dn, total, q, 3).map(e => e.ps ? { ...e, ps: e.ps.sort((a, b) => 'Fcg'.indexOf(a) - 'Fcg'.indexOf(b)) } : e);
+    voices = [{ id: 'D', clef: 'perc', ev, bars: voiceBars(ev, nBars, barU, beatU, null, true) }];
+  }
+
+  // ABC text
+  const head = ['X:1', 'T:' + st.title.replace(/\n/g, ' '), `M:${st.meter}/4`, 'L:1/16', `Q:1/4=${bpm}`];
+  if (r.mode === 'drums') head.push('%%percmap F bass-drum-1', '%%percmap c acoustic-snare', '%%percmap g closed-hi-hat x');
+  if (voices.length > 1) head.push('%%score {RH | LH}');
+  voices.forEach(v => head.push(`V:${v.id} clef=${v.clef}` + (v.clef === 'perc' ? ' stafflines=5' : '')));
+  head.push('K:' + (r.mode === 'drums' ? 'C clef=perc' : ksel));
+  const body = [], per = 4;
+  for (let b = 0; b < nBars; b += per) {
+    voices.forEach(v => {
+      const seg = v.bars.slice(b, b + per).join(' | ');
+      body.push(`[V:${v.id}] ${seg} ${b + per >= nBars ? '|]' : '|'}`);
+    });
+  }
+  const abc = head.join('\n') + '\n' + body.join('\n') + '\n';
+
+  // playback / MIDI list (quantised)
+  const play = notes.map(n => ({ t: n.s * unit, d: (n.e - n.s) * unit, p: n.p, k: n.k, v: n.v }));
+  S.result = { abc, bpm, meter: st.meter, unit, play, notes, mode: r.mode, total: total * unit, key: ksel, nBars };
+  $('#abc').value = abc;
+  render(abc);
+  const nCount = r.mode === 'melody' ? notes.length : notes.length;
+  const kinds = r.mode === 'drums' ? `大鼓 <b>${notes.filter(n => n.k === 'K').length}</b>・小鼓 <b>${notes.filter(n => n.k === 'S').length}</b>・腳踏鈸 <b>${notes.filter(n => n.k === 'H').length}</b>` : `調性 <b>${zhKey(ksel)}</b>`;
+  $('#stats').innerHTML = `<span>${r.mode === 'melody' ? '音符' : '擊打'} <b>${nCount}</b></span><span>速度 <b>${bpm}</b> BPM${st.bpmAuto ? '（自動）' : ''}</span><span>${st.meter}/4・<b>${nBars}</b> 小節</span><span>${kinds}</span><span>分析範圍 <b>${fmtT(S.raw.a)}–${fmtT(S.raw.b)}</b></span>`;
+  $('#outCard').hidden = false;
+}
+
+function render(abc) {
+  try {
+    const w = Math.max(600, Math.min(1100, $('#paper').clientWidth - 20));
+    S.visual = ABCJS.renderAbc('score', abc, { add_classes: true, responsive: 'resize', staffwidth: w, paddingleft: 10, paddingright: 10, foregroundColor: '#111' })[0];
+  } catch (e) { console.error(e); }
+}
+let abcT;
+$('#abc').addEventListener('input', () => { clearTimeout(abcT); abcT = setTimeout(() => { stopPlay(); render($('#abc').value); }, 300); });
+
+/* ---------- run ---------- */
+$('#go').onclick = async () => {
+  if (!S.buf) return;
+  const [a, b] = S.sel;
+  if (b - a < 1) return toast('分析範圍至少要 1 秒', 1);
+  const st = settings();
+  $('#go').disabled = true; stopPlay();
+  try {
+    progress('準備音訊…', 0.02); await nextFrame();
+    const mono = await toMono(S.buf, a, b, 22050);
+    const spec = await spectralFlux(mono, p => progress('分析節奏…', 0.02 + p * (st.mode === 'drums' ? 0.9 : 0.08)));
+    const raw = { mode: st.mode, spec, a, b, autoBpm: estimateTempo(spec.env, spec.fps) };
+    if (st.mode === 'melody') {
+      progress('載入 AI 模型…', 0.1); await nextFrame();
+      raw.bp = await runBasicPitch(mono, p => progress('AI 辨識音高中… ' + Math.round(p * 100) + '%', 0.12 + p * 0.85));
+    }
+    S.raw = raw;
+    progress('排版樂譜…', 0.99); await nextFrame();
+    build();
+    $('#outCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { console.error(e); toast('分析失敗：' + (e.message || e), 1); }
+  finally { progress(null); $('#go').disabled = false; }
+};
+function modeChanged() {
+  const drum = $('input[name=mode]:checked').value === 'drums';
+  $$('.melOnly').forEach(el => el.hidden = drum);
+  $('#modeNote').textContent = drum
+    ? '鼓組模式用頻譜分析找出大鼓（低頻）、小鼓（中頻＋響弦）、腳踏鈸（高頻）的擊打點，屬於實驗性功能；純鼓組錄音效果最好。'
+    : '旋律模式使用 Spotify 的 Basic Pitch 神經網路模型，在你的瀏覽器裡辨識音高。單一樂器（鋼琴、吉他、人聲、管樂）效果最好；完整混音的歌曲會比較亂，建議改選「只保留主旋律」。';
+}
+$$('input[name=mode]').forEach(r => r.onchange = modeChanged);
+$('#bpmAuto').onchange = () => { $('#bpm').disabled = $('#bpmAuto').checked; build(); };
+$('#sens').oninput = () => $('#sensV').textContent = $('#sens').value;
+['#sens', '#meter', '#quant', '#key', '#staff', '#bpm'].forEach(s => $(s).addEventListener('change', () => S.raw && build()));
+$('#title').addEventListener('change', () => S.raw && build());
+
+/* ---------- playback ---------- */
+let PL = null;
+function stopPlay() {
+  if (!PL) return;
+  clearInterval(PL.timer); try { PL.tc?.stop(); } catch {}
+  PL.master.gain.setTargetAtTime(0, ac().currentTime, 0.03);
+  setTimeout(() => PL0?.disconnect(), 300);
+  const PL0 = PL.master; PL = null;
+  $$('#score .hl').forEach(e => e.classList.remove('hl'));
+  $('#play').disabled = false; $('#stop').disabled = true;
+}
+$('#play').onclick = async () => {
+  if (!S.result) return;
+  stopPlay();
+  const c = ac(); await c.resume();
+  const master = c.createGain(); master.gain.value = 0.8; master.connect(c.destination);
+  const list = S.result.play.slice().sort((a, b) => a.t - b.t), t0 = c.currentTime + 0.2;
+  let i = 0;
+  const tick = () => {
+    const now = c.currentTime;
+    while (i < list.length && t0 + list[i].t < now + 0.5) {
+      const n = list[i++];
+      n.k ? synthDrum(c, master, t0 + n.t, n.k, n.v) : synthNote(c, master, t0 + n.t, n.p, n.d, Math.min(1, 0.5 + n.v));
+    }
+    if (now > t0 + S.result.total + 0.3) stopPlay();
+  };
+  PL = { master, timer: setInterval(tick, 100) }; tick();
+  $('#play').disabled = true; $('#stop').disabled = false;
+  if (S.visual && $('#abc').value === S.result.abc) {
+    try {
+      let lastEls = [];
+      PL.tc = new ABCJS.TimingCallbacks(S.visual, {
+        qpm: S.result.bpm, eventCallback: ev => {
+          lastEls.forEach(e => e.classList.remove('hl'));
+          lastEls = ev ? ev.elements.flat() : [];
+          lastEls.forEach(e => e.classList.add('hl'));
+        }
+      });
+      const tc = PL.tc; setTimeout(() => PL?.tc === tc && tc.start(), 200);
+    } catch (e) { console.warn(e); }
+  }
+};
+$('#stop').onclick = stopPlay;
+
+/* ---------- export ---------- */
+function vlq(n) { const b = [n & 127]; while ((n >>= 7)) b.unshift((n & 127) | 128); return b; }
+const str = s => [...s].map(c => c.charCodeAt(0)), u32 = n => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+function midiTrack(events) { // [tick, bytes[]]
+  events.sort((a, b) => a[0] - b[0] || (a[1][0] & 0xf0) - (b[1][0] & 0xf0));
+  const d = []; let last = 0;
+  for (const [t, bytes] of events) { d.push(...vlq(t - last), ...bytes); last = t; }
+  d.push(0, 0xff, 0x2f, 0);
+  return [...str('MTrk'), ...u32(d.length), ...d];
+}
+function makeMidi(R) {
+  const ppq = 480, tpu = ppq / 4, uspq = Math.round(60e6 / R.bpm);
+  const meta = [[0, [0xff, 0x51, 3, uspq >> 16, (uspq >> 8) & 255, uspq & 255]], [0, [0xff, 0x58, 4, R.meter, 2, 24, 8]]];
+  const tracks = [midiTrack(meta)];
+  const vel = v => Math.max(30, Math.min(120, Math.round(45 + v * 80)));
+  if (R.mode === 'drums') {
+    const num = { K: 36, S: 38, H: 42 }, ev = [];
+    R.notes.forEach(n => { ev.push([n.s * tpu, [0x99, num[n.k], vel(n.v)]], [n.s * tpu + tpu, [0x89, num[n.k], 0]]); });
+    tracks.push(midiTrack(ev));
+  } else {
+    const ev = [[0, [0xc0, 0]]];
+    R.notes.forEach(n => { ev.push([n.s * tpu, [0x90, n.p, vel(n.v)]], [n.e * tpu, [0x80, n.p, 0]]); });
+    tracks.push(midiTrack(ev));
+  }
+  const hdr = [...str('MThd'), 0, 0, 0, 6, 0, 1, 0, tracks.length, ppq >> 8, ppq & 255];
+  return new Uint8Array([...hdr, ...tracks.flat()]);
+}
+function wavBlob(buf) {
+  const d = buf.getChannelData(0), n = d.length, b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, buf.sampleRate, true); b.setUint32(28, buf.sampleRate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+$('#dlMidi').onclick = () => S.result && download(safeName() + '.mid', makeMidi(S.result), 'audio/midi');
+$('#dlAbc').onclick = () => download(safeName() + '.abc', $('#abc').value, 'text/vnd.abc;charset=utf-8');
+$('#dlSvg').onclick = () => {
+  const svg = $('#score svg'); if (!svg) return;
+  const c = svg.cloneNode(true); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  c.querySelectorAll('.hl').forEach(e => e.classList.remove('hl'));
+  download(safeName() + '.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + c.outerHTML, 'image/svg+xml');
+};
+$('#print').onclick = () => print();
+modeChanged();
+</script>
+</body>
+</html>
